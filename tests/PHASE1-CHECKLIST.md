@@ -1,0 +1,11 @@
+# Phase 1 manual acceptance checklist
+- [ ] Landing page loads without console errors.
+- [ ] Navigation opens all five workspaces.
+- [ ] Mobile menu opens and closes.
+- [ ] Reception search finds only synthetic seeded entries such as NFC-DEMO-2048.
+- [ ] Empty and unmatched searches are handled.
+- [ ] NFC demo clearly states it is simulated; no physical read is claimed.
+- [ ] Patient profile uses fictional data only.
+- [ ] Doctor chart is labeled demonstration data.
+- [ ] Admin card actions state no physical card is issued/blocked.
+- [ ] Responsive layout works on desktop, tablet and mobile.
