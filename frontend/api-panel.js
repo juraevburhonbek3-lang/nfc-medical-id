@@ -40,6 +40,8 @@ function clearApiSession(message = '') {
     apiToken = null;
     apiTokenExpiresAt = 0;
     apiSearchControls.disabled = true;
+    document.getElementById('apiCreateControls').disabled = true;
+    document.getElementById('apiRefreshButton').disabled = true;
     document.getElementById('apiLogoutButton').disabled = true;
     setApiState('Сеанс не активен');
     setApiMessage(apiResults, 'Войдите через API, чтобы искать пациентов.');
@@ -209,6 +211,8 @@ apiLoginForm.addEventListener('submit', async (event) => {
         apiSessionVersion += 1;
         const staff = await requestApi('/api/v1/auth/me');
         apiSearchControls.disabled = false;
+        document.getElementById('apiCreateControls').disabled = false;
+        document.getElementById('apiRefreshButton').disabled = false;
         document.getElementById('apiLogoutButton').disabled = false;
         apiAuthStatus.textContent = `Вход выполнен: ${staff.login} · роль ${staff.role}. Токен действует до закрытия страницы или истечения срока.`;
         setApiState('Backend подключён', true);
@@ -244,8 +248,75 @@ apiSearchForm.addEventListener('submit', async (event) => {
     }
 });
 
-document.getElementById('apiLogoutButton').addEventListener('click', () => {
-    clearApiSession('Вы вышли. Токен удалён из памяти вкладки; backend не поддерживает его досрочный отзыв.');
+document.getElementById('apiRefreshButton').addEventListener('click', async () => {
+    const button = document.getElementById('apiRefreshButton');
+    button.disabled = true;
+    try {
+        const response = await fetch(apiUrl('/api/v1/auth/refresh'), {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${apiToken}` },
+            cache: 'no-store',
+            credentials: 'omit',
+            redirect: 'error',
+        });
+        const data = await readApiResponse(response);
+        if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Не удалось продлить сеанс.');
+        apiToken = data.access_token;
+        apiTokenExpiresAt = Date.now() + data.expires_in * 1000;
+        apiAuthStatus.textContent = 'Сеанс продлён сервером на новый срок доступа.';
+    } catch (error) {
+        clearApiSession(apiErrorMessage(error));
+    } finally {
+        if (apiToken) button.disabled = false;
+    }
+});
+
+document.getElementById('apiCreateForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const status = document.getElementById('apiCreateStatus');
+    status.textContent = 'Создаём синтетическую запись…';
+    try {
+        const response = await fetch(apiUrl('/api/v1/patients'), {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${apiToken}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                family_name: document.getElementById('apiCreateFamily').value.trim(),
+                given_name: document.getElementById('apiCreateGiven').value.trim(),
+            }),
+            cache: 'no-store',
+            credentials: 'omit',
+            redirect: 'error',
+        });
+        const patient = await readApiResponse(response);
+        if (!response.ok) throw new Error(typeof patient.detail === 'string' ? patient.detail : 'Не удалось создать запись.');
+        status.textContent = `Создана запись в своей организации: ${patient.family_name} ${patient.given_name}.`;
+        document.getElementById('apiCreateForm').reset();
+    } catch (error) {
+        status.textContent = apiErrorMessage(error);
+    }
+});
+
+document.getElementById('apiLogoutButton').addEventListener('click', async () => {
+    const token = apiToken;
+    clearApiSession('Выходим: токен удаляется из вкладки…');
+    if (token) {
+        try {
+            await fetch(apiUrl('/api/v1/auth/logout'), {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${token}` },
+                cache: 'no-store',
+                credentials: 'omit',
+                redirect: 'error',
+            });
+            apiAuthStatus.textContent = 'Вы вышли. Токен отозван на backend и удалён из памяти вкладки.';
+        } catch {
+            apiAuthStatus.textContent = 'Токен удалён из вкладки, но backend мог быть недоступен.';
+        }
+    }
     apiLoginForm.reset();
     apiSearchForm.reset();
+    document.getElementById('apiCreateForm').reset();
 });

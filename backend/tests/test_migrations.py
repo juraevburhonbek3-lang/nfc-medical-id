@@ -35,6 +35,8 @@ def test_migrations_create_current_schema_on_empty_database(tmp_path):
         constraint["name"] == "uq_patient_hospital_external_id"
         for constraint in inspector.get_unique_constraints("patients")
     )
+    staff_columns = {column["name"] for column in inspector.get_columns("staff_users")}
+    assert {"token_version", "mfa_enabled", "mfa_secret"} <= staff_columns
     engine.dispose()
 
 

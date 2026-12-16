@@ -9,8 +9,8 @@ async def lifespan(app: FastAPI):
     settings.validate_runtime_config()
     yield
 
-app = FastAPI(title=settings.app_name, version="1.5.0", description="Учебный backend-прототип NFC MEDICAL ID", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=True, allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
+app = FastAPI(title=settings.app_name, version="1.6.0", description="Учебный backend-прототип NFC MEDICAL ID", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=True, allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"], allow_headers=["Authorization", "Content-Type"])
 app.include_router(router)
 
 @app.get("/health")

@@ -131,6 +131,103 @@ def test_wrong_role_is_denied_and_audited(api):
         )
 
 
+def test_patient_update_and_delete_are_tenant_scoped(api):
+    client = api["client"]
+    token = _login(client, "admin-a")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    response = client.put(
+        f"/api/v1/patients/{api['patient_a_id']}",
+        headers=headers,
+        json={"family_name": "Updated-Synthetic", "given_name": "Patient"},
+    )
+    assert response.status_code == 200
+    assert response.json()["family_name"] == "Updated-Synthetic"
+
+    foreign = client.put(
+        f"/api/v1/patients/{api['patient_b_id']}",
+        headers=headers,
+        json={"family_name": "Forbidden"},
+    )
+    assert foreign.status_code == 404
+
+    delete_foreign = client.delete(
+        f"/api/v1/patients/{api['patient_b_id']}",
+        headers=headers,
+    )
+    assert delete_foreign.status_code == 404
+
+
+def test_logout_revokes_token_and_refresh_issues_new_access_token(api):
+    client = api["client"]
+    token = _login(client, "admin-a")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    logout = client.post("/api/v1/auth/logout", headers=headers)
+    assert logout.status_code == 204
+
+    revoked = client.get("/api/v1/auth/me", headers=headers)
+    assert revoked.status_code == 401
+
+    token = _login(client, "admin-a")
+    refreshed = client.post("/api/v1/auth/refresh", headers={"Authorization": f"Bearer {token}"})
+    assert refreshed.status_code == 200
+    assert refreshed.json()["access_token"]
+
+
+def test_admin_staff_management_stays_in_same_hospital(api):
+    client = api["client"]
+    token = _login(client, "admin-a")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    create = client.post(
+        "/api/v1/admin/staff",
+        headers=headers,
+        json={"login": "new-viewer-a", "password": "synthetic-password-1", "role": "viewer"},
+    )
+    assert create.status_code == 201
+    assert create.json()["hospital_id"] == api["hospital_a_id"]
+
+    listing = client.get("/api/v1/admin/staff", headers=headers)
+    assert listing.status_code == 200
+    assert "new-viewer-a" in {staff["login"] for staff in listing.json()}
+
+    staff_id = create.json()["id"]
+    updated = client.put(
+        f"/api/v1/admin/staff/{staff_id}",
+        headers=headers,
+        json={"role": "doctor", "is_active": True},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["role"] == "doctor"
+
+
+def test_password_reset_request_and_confirm_are_tokenized(api):
+    client = api["client"]
+    request = client.post(
+        "/api/v1/auth/password-reset/request",
+        json={"login": "admin-a"},
+    )
+    assert request.status_code == 200
+    assert "code" in request.json()
+
+    confirm = client.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={
+            "login": "admin-a",
+            "code": request.json()["code"],
+            "new_password": "new-synthetic-password",
+        },
+    )
+    assert confirm.status_code == 204
+
+    old_login = client.post(
+        "/api/v1/auth/login",
+        json={"login": "admin-a", "password": "synthetic-password"},
+    )
+    assert old_login.status_code == 401
+
+
 def test_patient_creation_uses_staff_hospital_and_external_ids_are_tenant_scoped(api):
     client = api["client"]
     token_a = _login(client, "doctor-a")
@@ -210,6 +307,12 @@ def api(monkeypatch):
                     login="viewer-a",
                     password_hash=password_hash,
                     role="viewer",
+                ),
+                StaffUser(
+                    hospital_id=hospital_a.id,
+                    login="admin-a",
+                    password_hash=password_hash,
+                    role="admin",
                 ),
             ]
         )

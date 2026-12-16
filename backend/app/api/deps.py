@@ -23,6 +23,10 @@ def current_staff(credentials: HTTPAuthorizationCredentials | None = Depends(bea
         add_access_event(db, "auth.rejected", user)
         db.commit()
         raise HTTPException(status_code=401, detail="Учётная запись недоступна")
+    if payload.get("token_version") != user.token_version:
+        add_access_event(db, "auth.revoked_token", user)
+        db.commit()
+        raise HTTPException(status_code=401, detail="Сеанс был отозван")
     return user
 
 def require_roles(*roles: str):

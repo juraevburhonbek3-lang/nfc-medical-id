@@ -18,6 +18,8 @@ uvicorn app.main:app --reload
 
 Open `http://127.0.0.1:8000/docs` for the API documentation. Serve `frontend/` from `http://localhost:8765` or `http://localhost:5500`; their local origins are included in development CORS defaults. The Reception page's separate Backend API panel verifies `/health` before sending credentials, then uses this API for login, patient search, and demographic profile view. It keeps the bearer token in memory only. Other frontend demo forms remain separate and continue to use browser localStorage. The development default secret is accepted only outside production. Production startup fails for a placeholder/short secret, SQLite, wildcard CORS, or non-HTTPS CORS origins; use an externally managed secret and database there.
 
+The backend also provides tenant-scoped patient create/update/delete operations, admin-only same-hospital staff management, access-token refresh/revoke operations, TOTP MFA setup/enable/disable, and a development-demo password reset flow. MFA reset delivery to email/SMS is not integrated; the development reset code is returned only in non-production environments. Real medical records, offline synchronization, and external identity-provider integrations are not implemented.
+
 ## PostgreSQL option
 
 Set a unique `POSTGRES_PASSWORD` in `backend/.env`, then set `DATABASE_URL` to use the same password:

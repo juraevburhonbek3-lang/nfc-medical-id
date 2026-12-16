@@ -19,9 +19,16 @@ def verify_password(password: str, stored: str) -> bool:
     except (ValueError, TypeError):
         return False
 
-def create_access_token(subject: str, role: str, hospital_id: str) -> str:
+def create_access_token(subject: str, role: str, hospital_id: str, token_version: int = 0) -> str:
     header = {"alg": "HS256", "typ": "JWT"}
-    payload = {"sub": subject, "role": role, "hospital_id": hospital_id, "exp": int(time.time()) + settings.access_token_minutes * 60}
+    payload = {
+        "sub": subject,
+        "role": role,
+        "hospital_id": hospital_id,
+        "token_version": token_version,
+        "iat": int(time.time()),
+        "exp": int(time.time()) + settings.access_token_minutes * 60,
+    }
     encode = lambda obj: base64.urlsafe_b64encode(json.dumps(obj, separators=(",", ":")).encode()).rstrip(b"=").decode()
     body = f"{encode(header)}.{encode(payload)}"
     signature = hmac.new(settings.secret_key.encode(), body.encode(), hashlib.sha256).digest()
@@ -38,3 +45,36 @@ def decode_access_token(token: str) -> dict:
         return data
     except Exception as exc:
         raise ValueError("Invalid or expired token") from exc
+
+
+def generate_mfa_secret() -> str:
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+    return "".join(alphabet[b % len(alphabet)] for b in os.urandom(32))
+
+
+def verify_totp(secret: str, code: str) -> bool:
+    if not secret or not code.isdigit():
+        return False
+    secret = secret.upper()
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+    try:
+        raw = bytearray()
+        bits = ""
+        for char in secret:
+            if char not in alphabet:
+                return False
+            bits += format(alphabet.index(char), "05b")
+        for index in range(0, len(bits) - 4, 8):
+            raw.append(int(bits[index:index + 8], 2))
+    except (ValueError, IndexError):
+        return False
+
+    counter = int(time.time()) // 30
+    for offset in (-1, 0, 1):
+        counter_bytes = (counter + offset).to_bytes(8, "big")
+        digest = hmac.new(bytes(raw), counter_bytes, hashlib.sha1).digest()
+        dynamic = digest[-1] & 0x0f
+        binary = int.from_bytes(digest[dynamic:dynamic + 4], "big") & 0x7fffffff
+        if hmac.compare_digest(f"{binary % 1_000_000:06d}", code):
+            return True
+    return False

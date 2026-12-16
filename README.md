@@ -1,9 +1,9 @@
 # NFC MEDICAL ID — MVP foundation
 
-The project includes a responsive frontend prototype and a FastAPI backend foundation (v1.5). Seed records are synthetic; use only synthetic data. NFC interactions are explicitly simulated and do not read a physical card.
+The project includes a responsive frontend prototype and a FastAPI backend foundation (v1.6). Seed records are synthetic; use only synthetic data. NFC interactions are explicitly simulated and do not read a physical card.
 
 ## Run
-Open `frontend/index.html` for the UI-only local demo. To use the separate API panel, run the backend as described in `backend/README.md`, then serve `frontend/` locally (for example `python3 -m http.server 8765 --directory frontend`) and sign in with a staff account created for that backend. The API panel supports login, hospital-scoped patient search, and demographic profile view only.
+Open `frontend/index.html` for the UI-only local demo. To use the separate API panel, run the backend as described in `backend/README.md`, then serve `frontend/` locally (for example `python3 -m http.server 8765 --directory frontend`) and sign in with a staff account created for that backend. The API panel supports login, token refresh/revoke, hospital-scoped patient search/create, and demographic profile view.
 
 ## Structure
 - `frontend/` — HTML, CSS, vanilla JavaScript prototype.
@@ -64,3 +64,11 @@ Backend фильтрует поиск и просмотр пациента по 
 ## Версия 1.5 — подключённый API-сценарий
 
 В «Регистратуре» появился отдельный блок для входа в FastAPI, поиска пациентов в организации сотрудника и просмотра демографической карточки через API. Токен хранится только в памяти вкладки, очищается при выходе и не записывается в localStorage. Остальные демонстрационные разделы и медицинские формы остаются несвязанными с API.
+
+## Версия 1.6 — управление записями и учётными сеансами
+
+- Добавлены tenant-scoped create/update/delete операции для демографических записей пациента.
+- Администратор может просматривать и создавать сотрудников только внутри своей организации и менять их роль или активность.
+- Токены имеют серверную версию отзыва; logout и сброс пароля инвалидируют существующие токены, refresh выдаёт новую короткоживущую сессию.
+- Добавлены TOTP MFA setup/enable/disable и демо-сброс пароля с короткоживущим кодом; внешний email/SMS провайдер не интегрирован.
+- API-контроль и интерфейс остаются ограниченными синтетическими данными. Настоящая офлайн-синхронизация, NFC-протокол, независимый security-аудит и юридическая проверка не реализованы.
