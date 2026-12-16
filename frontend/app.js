@@ -15,8 +15,107 @@ let labOrders=[];
 let medicalProfiles={};
 let diseaseHistory={};
 let vaccineHistory={};
-try{const saved=JSON.parse(localStorage.getItem('nfcMedicalDemoLabs')||'{}');labResults=Array.isArray(saved.results)?saved.results:[];labOrders=Array.isArray(saved.orders)?saved.orders:[];medicalProfiles=saved.medicalProfiles&&typeof saved.medicalProfiles==='object'?saved.medicalProfiles:{};diseaseHistory=saved.diseaseHistory&&typeof saved.diseaseHistory==='object'?saved.diseaseHistory:{};vaccineHistory=saved.vaccineHistory&&typeof saved.vaccineHistory==='object'?saved.vaccineHistory:{};people=Array.isArray(saved.people)&&saved.people.length?saved.people:demoPeople.map(p=>({...p}));}catch(e){labResults=[];labOrders=[];medicalProfiles={};diseaseHistory={};vaccineHistory={};people=demoPeople.map(p=>({...p}))}
-function persistLabs(){try{localStorage.setItem('nfcMedicalDemoLabs',JSON.stringify({results:labResults,orders:labOrders,medicalProfiles,diseaseHistory,vaccineHistory,people}));return true}catch(e){toast('Не удалось сохранить данные браузера. Возможно, хранилище заполнено.');return false}}
+let nfcCards=[];
+let nfcAudit=[];
+try{const saved=JSON.parse(localStorage.getItem('nfcMedicalDemoLabs')||'{}');labResults=Array.isArray(saved.results)?saved.results:[];labOrders=Array.isArray(saved.orders)?saved.orders:[];medicalProfiles=saved.medicalProfiles&&typeof saved.medicalProfiles==='object'?saved.medicalProfiles:{};diseaseHistory=saved.diseaseHistory&&typeof saved.diseaseHistory==='object'?saved.diseaseHistory:{};vaccineHistory=saved.vaccineHistory&&typeof saved.vaccineHistory==='object'?saved.vaccineHistory:{};people=Array.isArray(saved.people)&&saved.people.length?saved.people:demoPeople.map(p=>({...p}));nfcCards=Array.isArray(saved.nfcCards)?saved.nfcCards:[];nfcAudit=Array.isArray(saved.nfcAudit)?saved.nfcAudit:[];}catch(e){labResults=[];labOrders=[];medicalProfiles={};diseaseHistory={};vaccineHistory={};people=demoPeople.map(p=>({...p}));nfcCards=[];nfcAudit=[]}
+function persistLabs(){try{localStorage.setItem('nfcMedicalDemoLabs',JSON.stringify({results:labResults,orders:labOrders,medicalProfiles,diseaseHistory,vaccineHistory,people,nfcCards,nfcAudit}));return true}catch(e){toast('Не удалось сохранить данные браузера. Возможно, хранилище заполнено.');return false}}
+function ensureDemoCards(){
+ let changed=false;
+ people.forEach((patient,index)=>{
+  if(!nfcCards.some(card=>card.patientId===patient.id)){
+   nfcCards.push({
+    patientId:patient.id,
+    cardId:`DEMO-CARD-${String(index+2048)}`,
+    previousCardId:'',
+    status:'active',
+    issuedAt:new Date(2026,0,1).toISOString(),
+   });
+   changed=true;
+  }
+ });
+ nfcCards=nfcCards.filter(card=>people.some(patient=>patient.id===card.patientId));
+ if(changed)persistLabs();
+}
+function addNfcAudit(action,card){
+ nfcAudit.unshift({
+  id:`CARD-AUDIT-${Date.now()}`,
+  action,
+  cardId:card.cardId,
+  patientId:card.patientId,
+  patientName:people.find(patient=>patient.id===card.patientId)?.name||'Тестовый пациент',
+  occurredAt:new Date().toISOString(),
+ });
+ nfcAudit=nfcAudit.slice(0,50);
+}
+function renderAdminCards(){
+ ensureDemoCards();
+ const registry=document.getElementById('nfcCardRegistry');
+ if(!registry)return;
+ const active=nfcCards.filter(card=>card.status==='active').length;
+ const cardCount=document.getElementById('adminCardCount');
+ const auditCount=document.getElementById('adminAuditCount');
+ if(cardCount)cardCount.textContent=String(active);
+ if(auditCount)auditCount.textContent=String(nfcAudit.length);
+ if(!nfcCards.length){
+  registry.className='empty-data';
+  registry.textContent='Нет синтетических пациентов с назначенной демо-картой.';
+ }else{
+  registry.className='nfc-card-registry';
+  registry.innerHTML=nfcCards.map(card=>{
+   const patient=people.find(item=>item.id===card.patientId);
+   const blocked=card.status==='blocked';
+   return `<article class="nfc-card-row">
+    <div class="mini-card">▦ NFC<small>DEMO CARD</small></div>
+    <div class="nfc-card-info"><b>${esc(patient?.name||'Тестовый пациент')}</b><small>ID пациента: ${esc(card.patientId)}</small><small>Карта: ${esc(card.cardId)}</small>${card.previousCardId?`<small>Предыдущая: ${esc(card.previousCardId)}</small>`:''}</div>
+    <span class="nfc-card-status ${blocked?'blocked':'active'}">${blocked?'Заблокирована (демо)':'Активна (демо)'}</span>
+    <div class="nfc-card-actions"><button class="btn secondary" type="button" data-block-card="${esc(card.patientId)}" ${blocked?'disabled':''}>Заблокировать (демо)</button><button class="btn secondary" type="button" data-reissue-card="${esc(card.patientId)}">Перевыпуск (демо)</button></div>
+   </article>`;
+  }).join('');
+  registry.querySelectorAll('[data-block-card]').forEach(button=>{
+   button.addEventListener('click',()=>{
+    const card=nfcCards.find(item=>item.patientId===button.dataset.blockCard);
+    if(!card)return;
+    card.status='blocked';
+    addNfcAudit('Демо-карта заблокирована',card);
+    persistLabs();
+    document.getElementById('cardStatus').textContent=`Демо-карта ${card.cardId} отмечена заблокированной. Физического блокирования не выполнялось.`;
+    renderAdminCards();
+    renderNfcAudit();
+    toast('Демо-карта заблокирована.');
+   });
+  });
+  registry.querySelectorAll('[data-reissue-card]').forEach(button=>{
+   button.addEventListener('click',()=>{
+    const card=nfcCards.find(item=>item.patientId===button.dataset.reissueCard);
+    if(!card)return;
+    card.previousCardId=card.cardId;
+    card.cardId=`DEMO-CARD-${Date.now().toString().slice(-8)}`;
+    card.status='active';
+    card.issuedAt=new Date().toISOString();
+    addNfcAudit('Демо-карта перевыпущена',card);
+    persistLabs();
+    document.getElementById('cardStatus').textContent=`Демо-перевыпуск выполнен: новая тестовая карта ${card.cardId}.`;
+    renderAdminCards();
+    renderNfcAudit();
+    toast('Демо-карта перевыпущена.');
+   });
+  });
+ }
+}
+function renderNfcAudit(){
+ const target=document.getElementById('adminAuditLog');
+ if(!target)return;
+ if(!nfcAudit.length){
+  target.className='empty-data';
+  target.textContent='Демо-события блокировки и перевыпуска будут показаны здесь.';
+  return;
+ }
+ target.className='nfc-audit-list';
+ target.innerHTML=nfcAudit.map(event=>{
+  const date=new Date(event.occurredAt).toLocaleString('ru-RU');
+  return `<article class="audit"><b>${esc(event.action)}</b><small>${esc(event.patientName)} · Карта ${esc(event.cardId)}</small><span>${esc(date)}</span></article>`;
+ }).join('');
+}
 const labUnits={WBC:'×10⁹/л',RBC:'×10¹²/л',HGB:'г/л',HCT:'%',MCV:'фл',MCH:'пг',MCHC:'г/л',RDW:'%',PLT:'×10⁹/л',NEUT:'%',LYMPH:'%',MONO:'%',EOS:'%',BASO:'%',ESR:'мм/ч',GLU:'ммоль/л',ALT:'Ед/л',AST:'Ед/л',CREA:'мкмоль/л',UREA:'ммоль/л',BIL:'мкмоль/л',TP:'г/л',PT:'с',INR:'',APTT:'с',FIB:'г/л',TSH:'мМЕ/л',T4:'пмоль/л',T3:'пмоль/л',CRP:'мг/л',IGG:'г/л',IGM:'г/л',IGA:'г/л'};
 const labTemplates={cbc:[['WBC','Лейкоциты'],['RBC','Эритроциты'],['HGB','Гемоглобин'],['HCT','Гематокрит'],['MCV','Средний объём эритроцита'],['MCH','Среднее содержание Hb'],['MCHC','Средняя концентрация Hb'],['RDW','Ширина распределения эритроцитов'],['PLT','Тромбоциты'],['NEUT','Нейтрофилы'],['LYMPH','Лимфоциты'],['MONO','Моноциты'],['EOS','Эозинофилы'],['BASO','Базофилы'],['ESR','СОЭ']],biochem:[['GLU','Глюкоза'],['ALT','АЛТ'],['AST','АСТ'],['CREA','Креатинин'],['UREA','Мочевина'],['BIL','Билирубин общий'],['TP','Общий белок']],urine:[['COLOR','Цвет'],['DENS','Относительная плотность'],['PH','pH'],['PROT','Белок'],['GLU','Глюкоза'],['RBC','Эритроциты'],['WBC','Лейкоциты']],coag:[['PT','Протромбиновое время'],['INR','МНО'],['APTT','АЧТВ'],['FIB','Фибриноген']],hormones:[['TSH','ТТГ'],['T4','Свободный Т4'],['T3','Свободный Т3'],['FT','Другой гормон']],immuno:[['CRP','С-реактивный белок'],['IGG','IgG'],['IGM','IgM'],['IGA','IgA']],other:[['OTHER','Показатель'] ]};
 let selectedPatient=people[0];
@@ -147,7 +246,7 @@ document.getElementById('patientForm').addEventListener('submit',e=>{
  if(!name)return;
  if(people.some(p=>p.name.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'))){document.getElementById('patientFormStatus').textContent='Пациент с таким ФИО уже есть в демо-списке.';return}
  const id='NFC-'+Date.now().toString().slice(-8),birth=birthRaw?birthRaw.split('-').reverse().join('.'):'Не указана';
- const patient={id,name,birth,gender};people.push(patient);if(!persistLabs()){people.pop();return}
+ const patient={id,name,birth,gender};people.push(patient);nfcCards.push({patientId:id,cardId:`DEMO-CARD-${String(Date.now()).slice(-8)}`,previousCardId:'',status:'active',issuedAt:new Date().toISOString()});if(!persistLabs()){people.pop();nfcCards=nfcCards.filter(card=>card.patientId!==id);return}
  document.getElementById('patientForm').reset();document.getElementById('patientFormStatus').textContent=`Пациент добавлен. Идентификатор: ${id}. Данные сохранены в LocalStorage этого браузера на этом устройстве.`;
  document.getElementById('query').value=id;search();renderDoctorPatients();toast('Тестовый пациент добавлен. На сервер данные не отправлялись.');
 });
@@ -199,7 +298,6 @@ document.getElementById('demoNfc').addEventListener('click',()=>{
 });
 document.getElementById('clearNote').addEventListener('click',()=>{document.getElementById('conclusion').value='';document.getElementById('noteStatus').textContent='Поле очищено. Запись не отправлялась.'});
 document.getElementById('saveNote').addEventListener('click',()=>{const v=document.getElementById('conclusion').value.trim();document.getElementById('noteStatus').textContent=v?'Демо: текст проверен в интерфейсе, но не сохранён на сервере.':'Сначала введите текст заключения.';toast(v?'Backend ещё не подключён — запись не сохранена.':'Введите текст заключения.')});
-document.getElementById('blockCard').addEventListener('click',()=>{document.getElementById('cardStatus').textContent='Демо: карта отмечена заблокированной только в интерфейсе. Серверного изменения нет.';toast('Только демонстрация — карта физически не заблокирована.')});
-document.getElementById('issueCard').addEventListener('click',()=>{document.getElementById('cardStatus').textContent='Демо: показан сценарий перевыпуска. Реальная карта не выпущена.';toast('Физический выпуск карты не выполнялся.')});
-renderPatient();renderDoctorPatients();renderLabRows();
+ensureDemoCards();
+renderPatient();renderDoctorPatients();renderLabRows();renderAdminCards();renderNfcAudit();
 const start=location.hash.slice(1);go(pages.includes(start)?start:'home');
