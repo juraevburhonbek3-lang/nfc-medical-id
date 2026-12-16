@@ -17,6 +17,7 @@ let diseaseHistory={};
 let vaccineHistory={};
 let nfcCards=[];
 let nfcAudit=[];
+let selectedNfcPatientId='';
 try{const saved=JSON.parse(localStorage.getItem('nfcMedicalDemoLabs')||'{}');labResults=Array.isArray(saved.results)?saved.results:[];labOrders=Array.isArray(saved.orders)?saved.orders:[];medicalProfiles=saved.medicalProfiles&&typeof saved.medicalProfiles==='object'?saved.medicalProfiles:{};diseaseHistory=saved.diseaseHistory&&typeof saved.diseaseHistory==='object'?saved.diseaseHistory:{};vaccineHistory=saved.vaccineHistory&&typeof saved.vaccineHistory==='object'?saved.vaccineHistory:{};people=Array.isArray(saved.people)&&saved.people.length?saved.people:demoPeople.map(p=>({...p}));nfcCards=Array.isArray(saved.nfcCards)?saved.nfcCards:[];nfcAudit=Array.isArray(saved.nfcAudit)?saved.nfcAudit:[];}catch(e){labResults=[];labOrders=[];medicalProfiles={};diseaseHistory={};vaccineHistory={};people=demoPeople.map(p=>({...p}));nfcCards=[];nfcAudit=[]}
 function persistLabs(){try{localStorage.setItem('nfcMedicalDemoLabs',JSON.stringify({results:labResults,orders:labOrders,medicalProfiles,diseaseHistory,vaccineHistory,people,nfcCards,nfcAudit}));return true}catch(e){toast('Не удалось сохранить данные браузера. Возможно, хранилище заполнено.');return false}}
 function ensureDemoCards(){
@@ -50,55 +51,62 @@ function addNfcAudit(action,card){
 function renderAdminCards(){
  ensureDemoCards();
  const registry=document.getElementById('nfcCardRegistry');
- if(!registry)return;
+ const patientSelect=document.getElementById('nfcPatientSelect');
+ if(!registry||!patientSelect)return;
  const active=nfcCards.filter(card=>card.status==='active').length;
  const cardCount=document.getElementById('adminCardCount');
  const auditCount=document.getElementById('adminAuditCount');
  if(cardCount)cardCount.textContent=String(active);
  if(auditCount)auditCount.textContent=String(nfcAudit.length);
  if(!nfcCards.length){
+  patientSelect.innerHTML='';
+  patientSelect.disabled=true;
   registry.className='empty-data';
   registry.textContent='Нет синтетических пациентов с назначенной демо-картой.';
  }else{
-  registry.className='nfc-card-registry';
-  registry.innerHTML=nfcCards.map(card=>{
+  patientSelect.disabled=false;
+  patientSelect.innerHTML=nfcCards.map(card=>{
    const patient=people.find(item=>item.id===card.patientId);
-   const blocked=card.status==='blocked';
-   return `<article class="nfc-card-row">
-    <div class="mini-card">▦ NFC<small>DEMO CARD</small></div>
-    <div class="nfc-card-info"><b>${esc(patient?.name||'Тестовый пациент')}</b><small>ID пациента: ${esc(card.patientId)}</small><small>Карта: ${esc(card.cardId)}</small>${card.previousCardId?`<small>Предыдущая: ${esc(card.previousCardId)}</small>`:''}</div>
-    <span class="nfc-card-status ${blocked?'blocked':'active'}">${blocked?'Заблокирована (демо)':'Активна (демо)'}</span>
-    <div class="nfc-card-actions"><button class="btn secondary" type="button" data-block-card="${esc(card.patientId)}" ${blocked?'disabled':''}>Заблокировать (демо)</button><button class="btn secondary" type="button" data-reissue-card="${esc(card.patientId)}">Перевыпуск (демо)</button></div>
-   </article>`;
+   return `<option value="${esc(card.patientId)}">${esc(patient?.name||'Тестовый пациент')} · ${esc(card.cardId)}</option>`;
   }).join('');
-  registry.querySelectorAll('[data-block-card]').forEach(button=>{
-   button.addEventListener('click',()=>{
-    const card=nfcCards.find(item=>item.patientId===button.dataset.blockCard);
-    if(!card)return;
-    card.status='blocked';
-    addNfcAudit('Демо-карта заблокирована',card);
-    persistLabs();
-    document.getElementById('cardStatus').textContent=`Демо-карта ${card.cardId} отмечена заблокированной. Физического блокирования не выполнялось.`;
-    renderAdminCards();
-    renderNfcAudit();
-    toast('Демо-карта заблокирована.');
-   });
+  if(!nfcCards.some(card=>card.patientId===selectedNfcPatientId)){
+   selectedNfcPatientId=nfcCards[0].patientId;
+  }
+  patientSelect.value=selectedNfcPatientId;
+  patientSelect.onchange=()=>{
+   selectedNfcPatientId=patientSelect.value;
+   renderAdminCards();
+  };
+  const card=nfcCards.find(item=>item.patientId===selectedNfcPatientId)||nfcCards[0];
+  const patient=people.find(item=>item.id===card.patientId);
+  const blocked=card.status==='blocked';
+  registry.className='nfc-card-selection';
+  registry.innerHTML=`<article class="nfc-selected-card">
+   <div class="mini-card">▦ NFC<small>DEMO CARD</small></div>
+   <div class="nfc-card-info"><b>${esc(patient?.name||'Тестовый пациент')}</b><small>ID пациента: ${esc(card.patientId)}</small><small>Текущая карта: ${esc(card.cardId)}</small>${card.previousCardId?`<small>Предыдущая карта: ${esc(card.previousCardId)}</small>`:''}</div>
+   <span class="nfc-card-status ${blocked?'blocked':'active'}">${blocked?'Заблокирована (демо)':'Активна (демо)'}</span>
+   <div class="nfc-card-actions"><button class="btn secondary" type="button" id="blockSelectedCard" ${blocked?'disabled':''}>Заблокировать (демо)</button><button class="btn primary" type="button" id="reissueSelectedCard">Перевыпуск (демо)</button></div>
+  </article>`;
+  document.getElementById('blockSelectedCard').addEventListener('click',()=>{
+   card.status='blocked';
+   addNfcAudit('Демо-карта заблокирована',card);
+   persistLabs();
+   document.getElementById('cardStatus').textContent=`Демо-карта ${card.cardId} пациента ${patient?.name||'Тестовый пациент'} отмечена заблокированной. Физического блокирования не выполнялось.`;
+   renderAdminCards();
+   renderNfcAudit();
+   toast('Демо-карта заблокирована.');
   });
-  registry.querySelectorAll('[data-reissue-card]').forEach(button=>{
-   button.addEventListener('click',()=>{
-    const card=nfcCards.find(item=>item.patientId===button.dataset.reissueCard);
-    if(!card)return;
-    card.previousCardId=card.cardId;
-    card.cardId=`DEMO-CARD-${Date.now().toString().slice(-8)}`;
-    card.status='active';
-    card.issuedAt=new Date().toISOString();
-    addNfcAudit('Демо-карта перевыпущена',card);
-    persistLabs();
-    document.getElementById('cardStatus').textContent=`Демо-перевыпуск выполнен: новая тестовая карта ${card.cardId}.`;
-    renderAdminCards();
-    renderNfcAudit();
-    toast('Демо-карта перевыпущена.');
-   });
+  document.getElementById('reissueSelectedCard').addEventListener('click',()=>{
+   card.previousCardId=card.cardId;
+   card.cardId=`DEMO-CARD-${Date.now().toString().slice(-8)}`;
+   card.status='active';
+   card.issuedAt=new Date().toISOString();
+   addNfcAudit('Демо-карта перевыпущена',card);
+   persistLabs();
+   document.getElementById('cardStatus').textContent=`Демо-перевыпуск для пациента ${patient?.name||'Тестовый пациент'} выполнен: новая тестовая карта ${card.cardId}.`;
+   renderAdminCards();
+   renderNfcAudit();
+   toast('Демо-карта перевыпущена.');
   });
  }
 }
