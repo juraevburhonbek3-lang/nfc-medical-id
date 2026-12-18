@@ -144,9 +144,24 @@ function renderDiseaseHistory(id){
  if(patientTarget)patientTarget.innerHTML=markup;if(doctorTarget)doctorTarget.innerHTML=markup;
  const count=document.getElementById('profileDiseaseCount');if(count)count.textContent=items.length?String(items.length):'Нет записей';
 }
-function renderMedicalProfile(id){const m=getMedicalProfile(id),blood=m.bloodGroup?(m.bloodGroup+(m.bloodRh?' '+m.bloodRh:'')):'Не указана',allergy=m.allergies.trim()||'Не внесены',chronic=m.chronic.trim()||'Не внесены';
+function medicalInfoState(value){
+ const normalized=String(value??'').trim().toLocaleLowerCase('ru').replace(/[.!?;]+$/,'').replace(/\s+/g,' ');
+ if(!normalized)return 'unknown';
+ if(/^(нет(?:у)?(?:\s+(?:аллергии|аллергий|хронических заболеваний|заболеваний|данных))?|отсутств(?:ует|уют)|не\s+(?:внесены|указано|указана|имеется|имеются|выявлено|выявлены))$/.test(normalized))return 'absent';
+ return 'present';
+}
+function renderMedicalProfile(id){
+ const m=getMedicalProfile(id);
+ const blood=m.bloodGroup?(m.bloodGroup+(m.bloodRh?' '+m.bloodRh:'')):'Не указана';
+ const allergyState=medicalInfoState(m.allergies),chronicState=medicalInfoState(m.chronic);
+ const allergy=m.allergies.trim()||'Не внесены',chronic=m.chronic.trim()||'Не внесены';
+ const statusValue=state=>state==='present'?'Есть':state==='absent'?'Нет':'—';
+ const statusSummary=state=>state==='present'?'Информация внесена':state==='absent'?'Отсутствие отмечено':'Нет внесённых данных';
  const set=(key,value)=>{const el=document.getElementById(key);if(el)el.textContent=value};
- set('profileBloodGroup',m.bloodGroup||'—');set('profileBloodRh',m.bloodRh||'Не указана');set('profileBloodDetail',blood);set('profileAllergyCount',m.allergies.trim()?'Есть':'—');set('profileAllergySummary',m.allergies.trim()?'Информация внесена':'Нет внесённых данных');set('profileChronicCount',m.chronic.trim()?'Есть':'—');set('profileChronicSummary',m.chronic.trim()?'Информация внесена':'Нет внесённых данных');set('profileAllergyDetail',allergy);set('profileChronicDetail',chronic);
+ set('profileBloodGroup',m.bloodGroup||'—');set('profileBloodRh',m.bloodRh||'Не указана');set('profileBloodDetail',blood);
+ set('profileAllergyCount',statusValue(allergyState));set('profileAllergySummary',statusSummary(allergyState));
+ set('profileChronicCount',statusValue(chronicState));set('profileChronicSummary',statusSummary(chronicState));
+ set('profileAllergyDetail',allergy);set('profileChronicDetail',chronic);
  set('doctorBloodSummary',blood);set('doctorAllergySummary',allergy);set('doctorChronicSummary',chronic);
  const bg=document.getElementById('doctorBloodGroup'),rh=document.getElementById('doctorBloodRh'),al=document.getElementById('doctorAllergies'),ch=document.getElementById('doctorChronic');if(bg&&id===doctorPatient.id){bg.value=m.bloodGroup;rh.value=m.bloodRh;al.value=m.allergies;ch.value=m.chronic;}
 }
