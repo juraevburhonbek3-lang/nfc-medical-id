@@ -176,8 +176,42 @@ function renderVaccines(id){
  const doneNames=new Set(records.filter(x=>x.status==='done').map(x=>(x.name||'').toLocaleLowerCase('ru')));
  target.className='vaccine-schedule';target.innerHTML=`<p class="sub vaccine-disclaimer">Ориентир по Национальному календарю РФ (приказ Минздрава № 1122н). Это не индивидуальное назначение: фактический график, противопоказания и догоняющую вакцинацию определяет врач.</p>`+vaccineSchedule.map(row=>{const due=addMonths(birth,row.months),items=row.items.map(item=>{const found=records.some(r=>r.status==='done'&&(r.name||'').toLocaleLowerCase('ru').includes(item.split(' — ')[0].toLocaleLowerCase('ru')));return `<li>${esc(item)} <span class="vaccine-status ${found?'vaccine-done':'vaccine-check'}">${found?'Есть запись о выполнении':'Проверить карту'}</span></li>`}).join('');return `<div class="schedule-row"><div><b>${esc(row.label)}</b><small>Ориентировочная дата: ${fmtDate(due)}</small></div><ul>${items}</ul></div>`}).join('');
 }
+function renderPatientPicker(){
+ const patientPage=document.getElementById('patient');
+ const banner=patientPage?.querySelector('.patient-banner');
+ if(!patientPage||!banner)return;
+ let panel=document.getElementById('profilePatientPicker');
+ if(!panel){
+  panel=document.createElement('div');
+  panel.id='profilePatientPicker';
+  panel.className='panel profile-patient-picker';
+  const label=document.createElement('label');
+  label.htmlFor='profilePatientSelect';
+  label.textContent='Выберите пациента';
+  const select=document.createElement('select');
+  select.id='profilePatientSelect';
+  select.addEventListener('change',()=>{
+   const patient=people.find(item=>item.id===select.value);
+   if(!patient)return;
+   selectedPatient=patient;
+   renderPatient();
+  });
+  panel.append(label,select);
+  patientPage.insertBefore(panel,banner);
+ }
+ const select=panel.querySelector('select');
+ select.replaceChildren(...people.map(patient=>{
+  const option=document.createElement('option');
+  option.value=patient.id;
+  option.textContent=`${patient.name} · ${patient.id}`;
+  return option;
+ }));
+ select.value=selectedPatient?.id||'';
+ select.disabled=people.length<2;
+}
 function renderPatient(){
  const p=selectedPatient;if(!p)return;
+ renderPatientPicker();
  document.getElementById('profileName').textContent=p.name;
  document.getElementById('profileMeta').textContent=`ID: ${p.id} · Дата рождения: ${p.birth} · Пол: ${p.gender}`;
  document.getElementById('profileAvatar').textContent=initials(p.name);
